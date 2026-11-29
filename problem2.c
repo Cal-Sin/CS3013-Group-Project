@@ -594,7 +594,7 @@ static int append_data(filesystem_t *fs, int id, const char *data, size_t len)
  */
 static int fs_format(filesystem_t *fs)
 {
-    /* DID: Create a new 1Mb disk, initialise its components,
+    /* DID: Create a new 1MiB disk, initialise its components,
      * reserve metadata blocks, create root at entry zero and reset cwd 
      * before saving metadata. */
     close_virtual_disk(fs);
