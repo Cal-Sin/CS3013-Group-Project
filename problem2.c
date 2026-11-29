@@ -69,7 +69,7 @@ typedef struct {
      * file allocation table arrays. */
     int cwd;    // Metadata index of current working directory.
     file_entry_t entries[MAX_ENTRIES]; // Array of 128 metadata entries.
-    int file_allocation_table[NUM_BLOCKS]; // Array of 4096 block allocation entries. 
+    int fat[NUM_BLOCKS]; // Array of 4096 block allocation entries. 
 } filesystem_t;
 
 /* ---------- Utility functions provided in the starter ---------- */
@@ -141,7 +141,6 @@ static void print_commands(void)
 /*
  * Check whether the virtual disk is open and holds a valid formatted file system.
  * Input: pointer to filesystem state.
- * Returns: 1 if formatted and ready, 0 otherwise.
  */
 static int is_formatted(const filesystem_t *fs)
 {
@@ -151,7 +150,6 @@ static int is_formatted(const filesystem_t *fs)
 /*
  * Safely close the virtual disk file stream if it is open.
  * Input: pointer to filesystem state.
- * Side effect: closes fs->disk and resets the pointer to NULL.
  */
 static void close_virtual_disk(filesystem_t *fs)
 {
@@ -163,36 +161,30 @@ static void close_virtual_disk(filesystem_t *fs)
 
 /*
  * Persist superblock, File Allocation Table, and metadata table to virtual_disk.bin.
- * Layout: [block 0: superblock] [blocks 1..64: File_Allocation_Table] [blocks 65..88: entries].
+ * Layout: block 0 is superblock, blocks 1 - 64 is File_Allocation_Table and blocks 65 - 88 is entries.
  * Input: pointer to filesystem state.
- * Returns: 0 on success, -1 on write error.
  */
 static int save_metadata(filesystem_t *fs)
 {
-    if (fseek(fs->disk, 0, SEEK_SET) != 0 ||
-        fwrite(&fs->superblock, sizeof(fs->superblock), 1, fs->disk) != 1 ||
-        fseek(fs->disk, BLOCK_SIZE, SEEK_SET) != 0 ||
-        fwrite(fs->file_allocation_table, sizeof(fs->file_allocation_table), 1, fs->disk) != 1 ||
-        fseek(fs->disk, BLOCK_SIZE + (long)sizeof(fs->file_allocation_table), SEEK_SET) != 0 ||
-        fwrite(fs->entries, sizeof(fs->entries), 1, fs->disk) != 1 ||
-        fflush(fs->disk) != 0) {
-        perror("save_metadata");
-        return -1;
-    }
-    return 0;
+    fseek(fs->disk, 0, SEEK_SET);
+    fwrite(&fs->superblock, sizeof(fs->superblock), 1, fs->disk);
+
+    fseek(fs->disk, BLOCK_SIZE, SEEK_SET);
+    fwrite(fs->fat, sizeof(fs->fat), 1, fs->disk);
+    fwrite(fs->entries, sizeof(fs->entries), 1, fs->disk);
+
+    return fflush(fs->disk) == 0 ? 0 : -1;
 }
 
 /*
  * Open an existing virtual_disk.bin and load its superblock, file allocation table, and metadata.
  * Input: pointer to filesystem state.
- * Returns: 0 if opened (or absent/unformatted), -1 on unexpected I/O error.
  */
 static int open_virtual_disk(filesystem_t *fs)
 {
     fs->disk = fopen(DISK_FILE, "r+b");
 
     if (fs->disk == NULL) {
-        /* It is valid for the disk not to exist before 'format' */
         if (errno != ENOENT) {
             perror(DISK_FILE);
             return -1;
@@ -203,30 +195,16 @@ static int open_virtual_disk(filesystem_t *fs)
     /* DID: Load the superblock and validate its identifying fields, then reload the
      * file allocation table instead of formatting on restart .*/
     if (fread(&fs->superblock, sizeof(fs->superblock), 1, fs->disk) != 1 ||
-        fs->superblock.magic != MAGIC ||
-        fs->superblock.block_size != BLOCK_SIZE ||
-        fs->superblock.total_blocks != NUM_BLOCKS ||
-        fs->superblock.data_start >= NUM_BLOCKS) 
+        fs->superblock.magic != MAGIC) 
     {
-        /* Reject invalid header, leave simulator unformatted */
         fprintf(stderr, "Invalid virtual disk \n");
         fs->superblock.magic = 0;
         close_virtual_disk(fs);
         return 0;
     }
-
-    /* Read the two persistent arrays used by save_metadata. Parent 
-     * IDs restore directory relationships and file allocation table links restore file locations */
-    if (fseek(fs->disk, BLOCK_SIZE, SEEK_SET) != 0 ||
-        fread(fs->file_allocation_table, sizeof(fs->file_allocation_table), 1, fs->disk) != 1 ||
-        fseek(fs->disk, BLOCK_SIZE + (long)sizeof(fs->file_allocation_table), SEEK_SET) != 0 ||
-        fread(fs->entries, sizeof(fs->entries), 1, fs->disk) != 1) 
-    {
-        fprintf(stderr, "Failure to load file-system metadata.\n");
-        fs->superblock.magic = 0;
-        close_virtual_disk(fs);
-        return 0;
-    }
+    fseek(fs->disk, BLOCK_SIZE, SEEK_SET);
+    fread(fs->fat, sizeof(fs->fat), 1, fs->disk); 
+    fread(fs->entries, sizeof(fs->entries), 1, fs->disk);
     fs->cwd = 0; 
     return 0;
 }
@@ -236,91 +214,76 @@ static int open_virtual_disk(filesystem_t *fs)
 /*
  * Find a direct child entry by name under a given parent directory.
  * Input: filesystem state, parent metadata index, and target entry name.
- * Returns: metadata index in [1, MAX_ENTRIES - 1], or -1 if not found.
  */
-static int find_entry(const filesystem_t *fs, int parent_id, const char *name)
+static int find_child(const filesystem_t *fs, int parent_id, const char *name)
 {
-    /* Begin at index 1 and search remaining 127 slots */
     for (int i = 1; i < MAX_ENTRIES; i++) 
     {
         if (fs->entries[i].type != TYPE_UNUSED &&
             fs->entries[i].parent_id == parent_id &&
             strcmp(fs->entries[i].name, name) == 0) 
-        {
             return i;
-        }
     }
     return -1; 
 }
 
 /*
  * Resolve a path slice of length len into its metadata-table index.
- * Supports absolute/relative paths, '.', '..', and consecutive slashes.
  * Input: filesystem state, path string, and number of characters to inspect.
- * Returns: metadata index on success, or -1 if invalid or unformatted.
  */
-static int resolve_path_len(const filesystem_t *fs, const char *path, size_t len)
+static int resolve_path_length(const filesystem_t *fs, const char *path, size_t len)
 {
-    /* Invalid if missing or empty path */
-    if (!is_formatted(fs) || path == NULL || len == 0) 
-    {
+    if (len == 0)
         return -1;
-    }
     int current = (path[0] == '/') ? 0 : fs->cwd;
-    size_t pos = 0;
-    while (pos < len) 
+    size_t position = 0;
+    while (position < len) 
     {
-        while (pos < len && path[pos] == '/') 
+        while (position < len && path[position] == '/') 
         {
-            pos++;
+            position++;
         }
-        if (pos >= len) 
+        if (position >= len) 
         {
             break;
         }
 
-        /* Record the compontent's starting offset and advance to its end */
-        size_t start = pos;
-        while (pos < len && path[pos] != '/') 
+        size_t start = position;
+        while (position < len && path[position] != '/') 
         {
-            pos++;
+            position++;
         }
-        size_t comp_len = pos - start;
+        size_t component_length = position - start;
 
         if (fs->entries[current].type != TYPE_DIR) 
         {
             return -1;
         }
 
-        if (comp_len == 1 && path[start] == '.') 
+        if (component_length == 1 && path[start] == '.') 
         {
             continue;
         }
-        if (comp_len == 2 && path[start] == '.' && path[start + 1] == '.') 
+        if (component_length == 2 && path[start] == '.' && path[start + 1] == '.') 
         {
             current = fs->entries[current].parent_id;
             continue;
         }
-        if (comp_len > MAX_NAME_LEN) 
+        if (component_length > MAX_NAME_LEN) 
         {
             return -1;
         }
-
-        /* Copy just this component and the C string terminator for stcmp */
         char comp[MAX_NAME_LEN + 1];
-        memcpy(comp, path + start, comp_len);
-        comp[comp_len] = '\0';
+        memcpy(comp, path + start, component_length);
+        comp[component_length] = '\0';
 
-        /* Check component under current directory */
-        current = find_entry(fs, current, comp);
+        current = find_child(fs, current, comp);
         if (current == -1) 
         {
-            /* Missing child invalidates the path */
             return -1;
         }
     }
 
-    /* A path with a trailing '/' must refer to a directory. */
     if (path[len - 1] == '/' && fs->entries[current].type != TYPE_DIR) 
     {
         return -1;
@@ -331,95 +294,64 @@ static int resolve_path_len(const filesystem_t *fs, const char *path, size_t len
 /*
  * Resolve a NUL-terminated path into its metadata-table index.
  * Input: filesystem state and path string.
- * Returns: metadata index on success, or -1 if invalid or not found.
+ * Returns: metadata index 
  */
 static int resolve_path(const filesystem_t *fs, const char *path)
 {
-    if (path == NULL) 
-    {
-        return -1;
-    }
-    return resolve_path_len(fs, path, strlen(path));
+    return resolve_path_length(fs, path, strlen(path));
 }
 
 /*
  * Resolve the parent directory of a target path and validate its leaf name.
  * Input: filesystem state, target path, and output buffer of size MAX_NAME_LEN + 1.
- * Returns: parent directory's metadata index, or -1 if invalid.
+ * Returns: parent directory's metadata index
  */
-static int resolve_parent(const filesystem_t *fs, const char *path, char *name)
+static int get_parent(const filesystem_t *fs, const char *path, char *name)
 {
-    /* Reject invalid inputs before splitting the target into parent and leaf */
-    if (!is_formatted(fs) || path == NULL || path[0] == '\0') 
-    {
-        return -1;
-    }
     const char *slash = strrchr(path, '/'); /* Find last slash to treat last component as new entry name */
-    const char *entry_name;
-    int parent;
+    const char *entry_name = slash ? slash + 1 : path;
+    int parent = fs->cwd;
 
-    /* If no slash, create the entry in the current directory */
-    if (slash == NULL) {
-        entry_name = path;
-        parent = fs->cwd;
-    /* Slash at begininng with no subsequent ones means parent is root */
-    } else if (slash == path) {
-        entry_name = slash + 1;
+    if (slash == path){
         parent = 0;
-    /* Resolve only the prefix before the final slash using the shared resolver */
-    } else {
-        entry_name = slash + 1;
-        parent = resolve_path_len(fs, path, (size_t)(slash - path));
+    } else if (slash) {
+        parent = resolve_path_length(fs, path, slash - path);
     }
-
-    /* Invalid if empty names, oversized ames and reserved names */
-    size_t name_len = strlen(entry_name);
-    if (name_len == 0 || name_len > MAX_NAME_LEN ||
-        strcmp(entry_name, ".") == 0 || strcmp(entry_name, "..") == 0) 
-    {
+    if (strlen(entry_name) > MAX_NAME_LEN || entry_name[0] == '\0' ||
+        strcmp(entry_name, ".") == 0 || strcmp(entry_name, "..") == 0){
         return -1;
     }
-
-    /* Invalid if no parent exists */
-    if (parent == -1 || fs->entries[parent].type != TYPE_DIR) 
-    {
+    if (parent == -1 || fs->entries[parent].type != TYPE_DIR){
         return -1;
     }
-    /* Copy validated name into the caller's buffer */
-    memcpy(name, entry_name, name_len + 1);
+    strcpy(name, entry_name);
     return parent;
 }
 
 /*
  * Create a new file or directory entry in the metadata table and persist it.
  * Input: filesystem state, target path, and entry type (TYPE_FILE or TYPE_DIR).
- * Returns: 0 on success, -1 on error (leaving disk state unchanged).
  */
-static int create_entry(filesystem_t *fs, const char *path, uint8_t type)
+static int new_entry(filesystem_t *fs, const char *path, uint8_t type)
 {
     char name[MAX_NAME_LEN + 1];
-    int parent = resolve_parent(fs, path, name);
+    int parent = get_parent(fs, path, name);
 
     if (parent == -1) 
     {
         fprintf(stderr, "Invalid path or file system formatting.\n");
         return -1;
     }
-
-    /* Reject duplicates before changing metadata */
-    if (find_entry(fs, parent, name) != -1) 
+    if (find_child(fs, parent, name) != -1) 
     {
         fprintf(stderr, "Already exists.\n");
         return -1;
     }
 
-    /* Find first unused metadata slot, leaving root untouched */
     for (int i = 1; i < MAX_ENTRIES; i++) 
     {
         if (fs->entries[i].type == TYPE_UNUSED) 
         {
-            /* Store only the name and its parent ID. Start with 0 bytes and 
-             * no data chain, then persist the entry */
             strcpy(fs->entries[i].name, name);
             fs->entries[i].parent_id = parent;
             fs->entries[i].size = 0;
@@ -428,7 +360,6 @@ static int create_entry(filesystem_t *fs, const char *path, uint8_t type)
             return save_metadata(fs);
         }
     }
-    /* If all 127 slots occupied, no metadata change */
     fprintf(stderr, "Metadata table is full.\n");
     return -1;
 }
@@ -436,14 +367,13 @@ static int create_entry(filesystem_t *fs, const char *path, uint8_t type)
 /*
  * Count the number of unallocated data blocks in the file allocation table .
  * Input: filesystem state.
- * Returns: number of blocks marked FREE_BLOCK.
  */
 static size_t count_free_blocks(const filesystem_t *fs)
 {
     size_t free_count = 0;
     for (int i = (int)fs->superblock.data_start; i < NUM_BLOCKS; i++) 
     {
-        if (fs->file_allocation_table[i] == FREE_BLOCK) 
+        if (fs->fat[i] == FREE_BLOCK) 
         {
             free_count++;
         }
@@ -454,26 +384,23 @@ static size_t count_free_blocks(const filesystem_t *fs)
 /*
  * Count the number of blocks in a file's file allocation table chain.
  * Input: filesystem state and starting block index.
- * Returns: number of allocated blocks in the chain.
  */
-static size_t count_file_blocks(const filesystem_t *fs, int block)
+static size_t chain_length(const filesystem_t *fs, int block)
 {
     size_t count = 0;
-    /* Continue until a negative sentinal or out-of-range index is reached */
     while (block >= 0 && block < NUM_BLOCKS) 
     {
         count++;
-        block = fs->file_allocation_table[block];
+        block = fs->fat[block];
     }
     return count;
 }
 
 /*
- * Count the direct children of a directory (excluding '.' and '..').
+ * Count the direct children of a directory.
  * Input: filesystem state and directory metadata index.
- * Returns: number of direct child files and subdirectories.
  */
-static int count_children(const filesystem_t *fs, int dir_id)
+static int count_child(const filesystem_t *fs, int dir_id)
 {
     int children = 0;
     for (int i = 1; i < MAX_ENTRIES; i++) 
@@ -490,98 +417,70 @@ static int count_children(const filesystem_t *fs, int dir_id)
 /*
  * Release all data blocks belonging to a file back to FREE_BLOCK.
  * Input: filesystem state and starting block index of the chain.
- * Side effect: clears the file's file allocation table chain entries to FREE_BLOCK.
  */
-static void free_data_blocks(filesystem_t *fs, int block)
+static void free_chain(filesystem_t *fs, int block)
 {
     while (block >= 0 && block < NUM_BLOCKS) 
     {
         /* Save the next link before overwriting it */
-        int next = fs->file_allocation_table[block];
-        fs->file_allocation_table[block] = FREE_BLOCK;
+        int next = fs->fat[block];
+        fs->fat[block] = FREE_BLOCK;
         block = next;
     }
 }
 
 /*
- * Append len bytes to a file, filling any unused tail space in its final block
- * first and allocating additional file allocation table blocks as needed.
- * Precondition: caller has verified enough free blocks exist for len bytes.
+ * Append length bytes to a file.
  * Input: filesystem state, file metadata index, byte buffer, and byte count.
- * Returns: 0 on success, -1 on disk write failure.
  */
-static int append_data(filesystem_t *fs, int id, const char *data, size_t len)
+static int append_data(filesystem_t *fs, int id, const char *data, size_t length)
 {
-    /* Empty append requires no allocation or data writes */
-    if (len == 0) {
-        return 0;
-    }
-
-    /* Locate the final block in the existing chain, if any */
     int last = fs->entries[id].first_block;
     if (last != END_BLOCK) {
-        while (fs->file_allocation_table[last] != END_BLOCK) 
+        while (fs->fat[last] != END_BLOCK) 
         {
-            last = fs->file_allocation_table[last];
+            last = fs->fat[last];
         }
     }
     size_t written = 0;
     size_t offset = fs->entries[id].size % BLOCK_SIZE;
-
-    /* Fill remaining space in the current final block before allocating new ones */
-    if (last != END_BLOCK && offset != 0) 
+    if (last != END_BLOCK && offset != 0 && length != 0) 
     {
         size_t chunk = BLOCK_SIZE - offset;
-        if (chunk > len) {
-            chunk = len;
+        if (chunk > length) {
+            chunk = length;
         }
-        /* Convert the block index into a byte offset,
-         * then add the occupues tail length to avoid overwriting existing content */
-        if (fseek(fs->disk, (long)last * BLOCK_SIZE + (long)offset, SEEK_SET) != 0 ||
-            fwrite(data, 1, chunk, fs->disk) != chunk) 
-        {
-            perror("write data");
-            return -1;
-        }
-        /* Progress the inout offset by the number of bytes already stored */
+        fseek(fs->disk, (long)last * BLOCK_SIZE + (long)offset, SEEK_SET);
+        fwrite(data, 1, chunk, fs->disk); 
         written += chunk;
     }
 
-    /* Allocate and write additional data blocks for the remaining bytes */
+   
     for (int i = (int)fs->superblock.data_start;
-         i < NUM_BLOCKS && written < len; i++) 
+         i < NUM_BLOCKS && written < length; i++) 
     {
-        /* Skip occupied blocks so another file's data is not reused */
-        if (fs->file_allocation_table[i] != FREE_BLOCK) {
+        if (fs->fat[i] != FREE_BLOCK) {
             continue;
         }
 
-        /* Mark new block as end of the chain. 
-         * Empty file update first_block.
-         * Otherwise link the old tail to this block.*/
-        fs->file_allocation_table[i] = END_BLOCK;
+        fs->fat[i] = END_BLOCK;
         if (last == END_BLOCK) {
             fs->entries[id].first_block = i;
         } else {
-            fs->file_allocation_table[last] = i;
+            fs->fat[last] = i;
         }
 
-        /* Only write one block of remaining input */
-        size_t chunk = len - written;
+        size_t chunk = length - written;
         if (chunk > BLOCK_SIZE) {
             chunk = BLOCK_SIZE;
         }
-        if (fseek(fs->disk, (long)i * BLOCK_SIZE, SEEK_SET) != 0 ||
-            fwrite(data + written, 1, chunk, fs->disk) != chunk) {
-            perror("write data");
-            return -1;
-        }
-        /* Advance input offset and remember new tail for next allocation */
+        fseek(fs->disk, (long)i * BLOCK_SIZE, SEEK_SET);
+        fwrite(data + written, 1, chunk, fs->disk);
+          
         written += chunk;
         last = i;
     }
-    /* Increase logical file size by the appended byte count */
-    fs->entries[id].size += (uint32_t)len;
+    fs->entries[id].size += (uint32_t)length;
     return 0;
 }
 
@@ -590,7 +489,6 @@ static int append_data(filesystem_t *fs, int id, const char *data, size_t len)
 /*
  * Format virtual_disk.bin as a fresh 1 MiB file system with an empty root '/'.
  * Input: pointer to filesystem state.
- * Returns: 0 on success, -1 on I/O error.
  */
 static int fs_format(filesystem_t *fs)
 {
@@ -606,7 +504,6 @@ static int fs_format(filesystem_t *fs)
         return -1;
     }
 
-    /* Extend the virtual disk file to exactly DISK_SIZE bytes */
     if (fseek(fs->disk, DISK_SIZE - 1, SEEK_SET) != 0 ||
         fputc(0, fs->disk) == EOF) 
     {
@@ -615,19 +512,15 @@ static int fs_format(filesystem_t *fs)
         return -1;
     }
 
-    /* Initialise superblock and compute where data blocks begin */
     fs->superblock.magic = MAGIC;
     fs->superblock.block_size = BLOCK_SIZE;
     fs->superblock.total_blocks = NUM_BLOCKS;
     fs->superblock.data_start =
-        (uint32_t)(1 + BLOCKS_FOR(sizeof(fs->file_allocation_table)) + BLOCKS_FOR(sizeof(fs->entries)));
+        (uint32_t)(1 + BLOCKS_FOR(sizeof(fs->fat)) + BLOCKS_FOR(sizeof(fs->entries)));
 
-    /* Mark metadata-reserved blocks as RESERVED and remaining blocks as FREE_BLOCK */
     for (int i = 0; i < NUM_BLOCKS; i++) {
-        fs->file_allocation_table[i] = (i < (int)fs->superblock.data_start) ? RESERVED : FREE_BLOCK;
+        fs->fat[i] = (i < (int)fs->superblock.data_start) ? RESERVED : FREE_BLOCK;
     }
-
-    /* Clear metadata table and create root directory '/' at index 0 */
     memset(fs->entries, 0, sizeof(fs->entries));
     strcpy(fs->entries[0].name, "/");
     fs->entries[0].parent_id = 0;
@@ -640,57 +533,42 @@ static int fs_format(filesystem_t *fs)
 /*
  * Create a new empty regular file at path.
  * Input: filesystem state and target path.
- * Returns: 0 on success, -1 on invalid path, duplicate name, or full table.
  */
 static int fs_create(filesystem_t *fs, const char *path)
 {
-    /* DID: Reused create_entry with TYPE_FILE to validate the parent and name */
-    return create_entry(fs, path, TYPE_FILE);
+    /* DID: Reused new_entry with TYPE_FILE to validate the parent and name */
+    return new_entry(fs, path, TYPE_FILE);
 }
 
 /*
  * Replace the contents of an existing regular file with content.
  * Validates disk space before modifying any blocks or metadata.
  * Input: filesystem state, file path, and new content string.
- * Returns: 0 on success, -1 on error.
  */
 static int fs_write(filesystem_t *fs, const char *path, const char *content)
 {
-    /* DID: Resolve the file, check replacement capacity including its old blocks,
-     * release the old chain, write the new contents and save metadata. Insufficient
-     * capacity is rejected before any mutation.*/
     int id = resolve_path(fs, path);
-    if (id == -1 || fs->entries[id].type != TYPE_FILE) 
+    if (id < 0 || fs->entries[id].type != TYPE_FILE)
     {
         fprintf(stderr, "File not found or invalid path.\n");
         return -1;
     }
-
-    /* strlen counts bytes without terminating null */
     size_t size = strlen(content);
-    if (size > DISK_SIZE) /* Reject sizes exceeding entire disk */
+
+    size_t available = count_free_blocks(fs) +
+                       chain_length(fs, fs->entries[id].first_block);
+
+    if (BLOCKS_FOR(size) > available)
     {
         fprintf(stderr, "Not enough disk space.\n");
         return -1;
     }
 
-    size_t needed = BLOCKS_FOR(size); /* Round replacement size up to blocks */
-    size_t available = count_free_blocks(fs) +
-                       count_file_blocks(fs, fs->entries[id].first_block);
-
-    /* Reject insufficient capacity before realeasing old data */
-    if (needed > available) {
-        fprintf(stderr, "Not enough disk space.\n");
-        return -1;
-    }
-
-    /* Safe to replace: release previous blocks, write new content, and persist */
-    free_data_blocks(fs, fs->entries[id].first_block);
+    free_chain(fs, fs->entries[id].first_block);
     fs->entries[id].first_block = END_BLOCK;
     fs->entries[id].size = 0;
 
-    /* Reuse append helper to build replacement chain from scratch */
-    if (append_data(fs, id, content, size) != 0) {
+    if (append_data(fs, id, content, size) != 0){
         return -1;
     }
     return save_metadata(fs);
@@ -700,79 +578,60 @@ static int fs_write(filesystem_t *fs, const char *path, const char *content)
  * Append content to the end of an existing regular file.
  * Reuses free space in the final block before allocating new blocks.
  * Input: filesystem state, file path, and content string to append.
- * Returns: 0 on success, -1 on error (leaving file unchanged if out of space).
  */
 static int fs_append(filesystem_t *fs, const char *path, const char *content)
 {
-    /* DID: Calculate the extra blocks needed after accounting for the existing tail
-     * check free space and reuse append_data to add without replacing exisitng bytes. */
+    /* DID: Check additional capacity and reuse append_data. */
     int id = resolve_path(fs, path);
-    if (id == -1 || fs->entries[id].type != TYPE_FILE) 
+
+    if (id < 0 || fs->entries[id].type != TYPE_FILE)
     {
         fprintf(stderr, "File not found or invalid path.\n");
         return -1;
     }
-    size_t added = strlen(content);
-    if (added == 0) {
-        return 0;
-    }
-    if (added > DISK_SIZE || fs->entries[id].size > DISK_SIZE - added) {
-        fprintf(stderr, "Not enough disk space.\n");
-        return -1;
-    }
 
+    size_t added = strlen(content);
     size_t old_size = fs->entries[id].size;
     size_t needed = BLOCKS_FOR(old_size + added) - BLOCKS_FOR(old_size);
-    if (needed > count_free_blocks(fs)) {
+
+    if (needed > count_free_blocks(fs))
+    {
         fprintf(stderr, "Not enough disk space.\n");
         return -1;
     }
 
-    if (append_data(fs, id, content, added) != 0) {
+    if (append_data(fs, id, content, added) != 0)
         return -1;
-    }
+
     return save_metadata(fs);
 }
 
 /*
  * Read and print the full contents of a regular file from its file allocation table block chain.
  * Input: filesystem state and file path.
- * Returns: 0 on success, -1 on error.
  */
 static int fs_read(filesystem_t *fs, const char *path)
 {
-    /* DID: Resolve the file and follow its file allocation chain, 
-     * only reading and printing recorded bytes across all allocated blocks.*/
+    /* DID: Follow the file allocation table chain and read the recorded file size */
     int id = resolve_path(fs, path);
     if (id == -1 || fs->entries[id].type != TYPE_FILE) {
         fprintf(stderr, "File not found or invalid path.\n");
         return -1;
     }
 
-    /* Begin at first block, trackong exact number of logical bytes left. 
-     * Buffer holds one block. */
     int block = fs->entries[id].first_block;
     size_t remaining = fs->entries[id].size;
     char buffer[BLOCK_SIZE];
 
-    /* Loop skips empty files */
     while (remaining > 0) {
-        if (block < 0 || block >= NUM_BLOCKS) {
-            fprintf(stderr, "Corrupt block chain.\n");
-            return -1;
-        }
+        size_t chunk = remaining > BLOCK_SIZE ? BLOCK_SIZE : remaining;
 
-        size_t chunk = (remaining > BLOCK_SIZE) ? BLOCK_SIZE : remaining;
-        if (fseek(fs->disk, (long)block * BLOCK_SIZE, SEEK_SET) != 0 ||
-            fread(buffer, 1, chunk, fs->disk) != chunk) {
-            fprintf(stderr, "File cannot be read.\n");
-            return -1;
-        }
-
-        /* Output bytes, and follow file allocation table link. */
+        fseek(fs->disk, (long)block * BLOCK_SIZE, SEEK_SET);
+        fread(buffer, 1, chunk, fs->disk);
         fwrite(buffer, 1, chunk, stdout);
+
         remaining -= chunk;
-        block = fs->file_allocation_table[block];
+        block = fs->fat[block];
     }
     putchar('\n');
     return 0;
@@ -781,20 +640,18 @@ static int fs_read(filesystem_t *fs, const char *path)
 /*
  * Delete a regular file, releasing its data blocks and metadata entry.
  * Input: filesystem state and file path.
- * Returns: 0 on success, -1 on error.
+
  */
 static int fs_delete(filesystem_t *fs, const char *path)
 {
-    /* DID: Resolved and validate the regular file, release every block in its file allocation table
-     * chain, clear its metadata slot and persist the changes.*/
+    /* DID: Release the file allocation table chain and clear the metadata entry */ 
     int id = resolve_path(fs, path);
     if (id == -1 || fs->entries[id].type != TYPE_FILE) {
         fprintf(stderr, "File not found or invalid path.\n");
         return -1;
     }
 
-    /* Return the chain th the free pool */
-    free_data_blocks(fs, fs->entries[id].first_block);
+    free_chain(fs, fs->entries[id].first_block);
     memset(&fs->entries[id], 0, sizeof(file_entry_t));
     return save_metadata(fs);
 }
@@ -802,62 +659,21 @@ static int fs_delete(filesystem_t *fs, const char *path)
 /*
  * Create a new empty directory at path.
  * Input: filesystem state and directory path.
- * Returns: 0 on success, -1 on invalid path, duplicate name, or full table.
  */
 static int fs_mkdir(filesystem_t *fs, const char *path)
 {
-    /* DID: Reused create_entry with TYPE_DIR to create an enpty directory
-     * with a parent ID and no data blocks. */
-    return create_entry(fs, path, TYPE_DIR);
+    /* DID: Reused new_entry with TYPE_DIR */
+    return new_entry(fs, path, TYPE_DIR);
 }
 
-/*
- * Remove an empty directory (never root or the current working directory).
- * Input: filesystem state and directory path.
- * Returns: 0 on success, -1 on error.
- */
-static int fs_rmdir(filesystem_t *fs, const char *path)
-{
-    /* DID: Resolve the directory, reject root, the current directory and nonempty directories,
-     * then clear its metadata and save the result. */
-    int id = resolve_path(fs, path);
-    if (id == -1 || fs->entries[id].type != TYPE_DIR) {
-        fprintf(stderr, "Directory not found or invalid path.\n");
-        return -1;
-    }
-
-    /* Index 0 cannot be removed */
-    if (id == 0) {
-        fprintf(stderr, "Cannot remove root directory.\n");
-        return -1;
-    }
-
-    /* Prevent cwd from pointing at an unused metadata slot. */
-    if (id == fs->cwd) {
-        fprintf(stderr, "Cannot remove cwd.\n");
-        return -1;
-    }
-
-    /* Non empty directories can be removed. */
-    if (count_children(fs, id) > 0) {
-        fprintf(stderr, "Directory not empty.\n");
-        return -1;
-    }
-
-    /* Clear the directory slot. */
-    memset(&fs->entries[id], 0, sizeof(file_entry_t));
-    return save_metadata(fs);
-}
 
 /*
  * Change the current working directory to the directory at path.
  * Input: filesystem state and directory path.
- * Returns: 0 on success, -1 on invalid path or non-directory target.
  */
 static int fs_cd(filesystem_t *fs, const char *path)
 {
-    /* DID: Used the shared path resolver to find a directory and update 
-     * cwd only after validating its type. */
+    /* DID: Resolve the directory and update cwd. */
     int id = resolve_path(fs, path);
     if (id == -1 || fs->entries[id].type != TYPE_DIR) {
         fprintf(stderr, "Directory not found or invalid path.\n");
@@ -871,24 +687,15 @@ static int fs_cd(filesystem_t *fs, const char *path)
 /*
  * Print the absolute path of the current working directory using parent links.
  * Input: filesystem state.
- * Side effect: prints the current path to stdout, or an error to stderr.
  */
 static void fs_pwd(const filesystem_t *fs)
 {
-    /* Changed pwd from printing a stroed string to reconstructing the path from 
-     * parent IDs. Only if disk is formatted. */
-    if (!is_formatted(fs)) {
-        fprintf(stderr, "File system is not formatted.\n");
-        return;
-    }
-
-    /* USe an array as a stacl to hold old IDs when working toward root. */
+    /* DID: Reconstruct the path using parent IDs */
     int parents[MAX_ENTRIES];
     int count = 0;
     int current = fs->cwd;
 
-    /* Collect the IDs upward, bounded by the metadata table size*/
-    while (current != 0 && count < MAX_ENTRIES) {
+    while (current != 0) {
         parents[count++] = current;
         current = fs->entries[current].parent_id;
     }
@@ -906,19 +713,43 @@ static void fs_pwd(const filesystem_t *fs)
 }
 
 /*
- * List all direct children of the current working directory.
- * Input: filesystem state.
- * Returns: 0 on success, -1 if unformatted.
+ * Remove an empty directory (never root or the current working directory).
+ * Input: filesystem state and directory path.
  */
-static int fs_ls(const filesystem_t *fs)
+static int fs_rmdir(filesystem_t *fs, const char *path)
 {
-    /* DID: Scan occupied metadata entries whose parent is cwd and display each name and
-     * type, including byte size for files.*/
-    if (!is_formatted(fs)) {
-        fprintf(stderr, "File system is not formatted.\n");
+    /* DID: Validate directory before removing its metadata */
+    int id = resolve_path(fs, path);
+    if (id == -1 || fs->entries[id].type != TYPE_DIR) {
+        fprintf(stderr, "Directory not found or invalid path.\n");
         return -1;
     }
 
+    if (id == 0) {
+        fprintf(stderr, "Cannot remove root directory.\n");
+        return -1;
+    }
+
+    if (id == fs->cwd) {
+        fprintf(stderr, "cwd cannot be removed.\n");
+        return -1;
+    }
+
+    if (count_child(fs, id) > 0) {
+        fprintf(stderr, "Directory not empty.\n");
+        return -1;
+    }
+    memset(&fs->entries[id], 0, sizeof(file_entry_t));
+    return save_metadata(fs);
+}
+
+/*
+ * List all direct children of the current working directory.
+ * Input: filesystem state.
+ */
+static int fs_ls(const filesystem_t *fs)
+{
+    /* DID: Display entries whos parent is cwd */
     for (int i = 1; i < MAX_ENTRIES; i++) {
         if (fs->entries[i].type == TYPE_UNUSED ||
             fs->entries[i].parent_id != fs->cwd) {
@@ -938,12 +769,10 @@ static int fs_ls(const filesystem_t *fs)
 /*
  * Display metadata information for a file or directory at path.
  * Input: filesystem state and target path.
- * Returns: 0 on success, -1 on invalid or missing path.
  */
 static int fs_stat(filesystem_t *fs, const char *path)
 {
-    /* DID: Resolve the target and print its name and type, use file allocation table chain
-     * count to gather files or direct child count for directories. */
+    /* DID: Resolve the entry and display its metadata */
     int id = resolve_path(fs, path);
     if (id == -1) {
         fprintf(stderr, "Entry not found or invalid path.\n");
@@ -956,30 +785,22 @@ static int fs_stat(filesystem_t *fs, const char *path)
         printf("Type: FILE\n");
         printf("Size: %u bytes\n", fs->entries[id].size);
         printf("Data blocks: %zu\n",
-               count_file_blocks(fs, fs->entries[id].first_block));
+               chain_length(fs, fs->entries[id].first_block));
     } else {
         printf("Type: DIR\n");
-        printf("Direct children: %d\n", count_children(fs, id));
+        printf("Direct children: %d\n", count_child(fs, id));
     }
     return 0;
 }
 
 /*
- * Display block usage statistics for the virtual disk.
- * Reserved metadata blocks count toward used blocks (used + free == NUM_BLOCKS).
+ * Display virtual disk block usage.
  * Input: filesystem state.
- * Returns: 0 on success, -1 if unformatted.
  */
 static int fs_df(const filesystem_t *fs)
 {
-    /* DID: Count the free data blocks and subtract them from total blocks to obtain
-     * used blocks, including metadata to then print all requested disk statistics. */
-    if (!is_formatted(fs)) {
-        fprintf(stderr, "File system is not formatted.\n");
-        return -1;
-    }
-
-    int free_blocks = (int)count_free_blocks(fs);
+    /* DID: Calculate used and free blocks including metadata */
+    int free_blocks = count_free_blocks(fs);
     int used_blocks = NUM_BLOCKS - free_blocks;
 
     printf("Total blocks: %d\n", NUM_BLOCKS);
@@ -1034,6 +855,13 @@ static void execute_command(filesystem_t *fs, char *line, int *running)
     char *arg;
 
     if (cmd == NULL) {
+        return;
+    }
+
+    /* Perform formatting validation */
+    if (strcmp(cmd, "format") != 0 && strcmp(cmd, "exit") != 0 && !is_formatted(fs))
+    {
+        fprintf(stderr, "File system is not formatted.\n");
         return;
     }
 
