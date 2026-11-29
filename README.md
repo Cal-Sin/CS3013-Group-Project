@@ -45,3 +45,48 @@ chmod +x test_cases/q1/test_problem1.sh
 ```
 
 This script compiles `problem1.c` into a temporary binary (`./problem1_test`, automatically removed on exit) and executes all 6 report configurations (110 total runs) under `timeout 5`, including minimal `N=1, M=1` buffers, repeated interleavings, artificial stage delays, and heavy circular wraparound.
+
+## Problem 2: Multi file system simulator
+
+### Build
+From the project root directory:
+```bash
+make minifs
+```
+
+### Run (Default Configuration)
+```bash
+./minifs
+```
+
+Use the 'format' command to initialise a new virtual disk (virtual_disk.bin). Files and directories are perserved until disk is formatted again.
+
+### Virtual Disk Layout
+
+The simulator uses a 1 MB binary file named `virtual_disk.bin`, divided into 4,096 blocks of 256 bytes.
+
+| Region | Blocks | Size (bytes) |
+|---|---|---:|
+| Superblock | 0 | 256 |
+| File Allocation Table | 1–64 | 16,384 |
+| Metadata Table | 65–88 | 6,144 |
+| Data Region | 89–4095 | 1,025,792 |
+
+The filesystem supports 128 metadata entries, including the root directory, and 4,007 usable data blocks. A File Allocation Table supports non-contiguous block allocation.
+
+### Testing 
+
+Test cases are provided in 'test_cases/q2/' directory and there are eight in total. They cover the areas of fragmentation, disk exhaustion, metadata exhaustion, invalid operations, persistence, block boundaries, path traversal, basic operations.
+
+Run individual tests from the project root directory, for example:
+
+```bash
+./minifs < test_cases/q2/case3_blocks.txt
+```
+For persistence testing, execute the following commands consecutively without re-formatting the vritual disk:
+
+```bash
+./minifs < test_cases/q2/case4_persist_create.txt
+./minifs < test_cases/q2/case4_persist_restart.txt
+```
+Test outputs are recorded within the results directory.
