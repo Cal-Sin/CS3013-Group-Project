@@ -90,3 +90,93 @@ For persistence testing, execute the following commands consecutively without re
 ./minifs < test_cases/q2/case4_persist_restart.txt
 ```
 Test outputs are recorded within the results directory.
+
+## Problem 3: CPU Scheduling
+
+### Build
+From the project root directory, build using `make`:
+```bash
+make problem3
+```
+
+Or compile directly with `gcc`:
+```bash
+gcc -std=gnu11 -Wall -Wextra problem3.c -o problem3
+```
+
+### Run
+The program reads jobs from a file given as the only command-line argument:
+```bash
+./problem3 <orders_file>
+```
+
+Examples:
+```bash
+./problem3 samples/q3_input.txt
+./problem3 test_cases/q3/case1.txt
+```
+
+Input format:
+```text
+job_id  arrival  burst  priority
+J001    0        8      3
+J002    1        4      1
+```
+
+`priority` is from 1 (most urgent) to 5 (least urgent). Blank lines and lines beginning with `#` are ignored, and the header line is optional.
+
+### Scheduling Policies
+Each run starts at time 0 with a fresh copy of the jobs and prints the following five configurations in order:
+
+1. FCFS (non-preemptive)
+2. SJF (non-preemptive)
+3. Preemptive Priority
+4. Round Robin with quantum 3
+5. Round Robin with quantum 6
+
+Tie-breaking rules:
+* FCFS: earliest arrival, then input-file order.
+* SJF: shortest burst, then earliest arrival, then input-file order.
+* Priority: smallest priority number, then earliest arrival, then input-file order. A new job preempts the running job only when it has strictly higher priority.
+* Round Robin: jobs enter the ready queue in arrival order, and a preempted job rejoins at the rear.
+
+When an arrival and a Round Robin quantum expiry occur at the same time, newly arrived jobs enter the ready queue before the preempted job is requeued.
+
+### Output
+Each configuration prints:
+* the Gantt chart, including `IDLE` intervals;
+* the time axis;
+* per-job `AT`, `BT`, `CT`, `TAT`, and `WT` rows in input-file order;
+* `Avg TAT`, `Avg WT`, and CPU utilisation.
+
+Metrics are calculated as:
+```text
+TAT = CT - arrival_time
+WT  = TAT - burst_time
+CPU Utilisation = 100 * total burst time / final completion time
+```
+
+CPU utilisation includes idle time from time 0. The output format matches `samples/q3_output.txt`.
+
+### Testing
+The provided sample can be checked against the expected output:
+```bash
+./problem3 samples/q3_input.txt
+```
+
+The Q3 test cases cover:
+* `case1`: the document's five jobs, used for hand calculations;
+* `case2`: idle periods and CPU utilisation below 100%;
+* `case3`: equal burst times and tie-breaking;
+* `case4`: a long low-priority job preempted by later urgent arrivals;
+* `case5`: simultaneous arrivals with different bursts.
+
+Run all Q3 tests from the project root directory:
+```bash
+for f in samples/q3_input.txt test_cases/q3/case*.txt; do
+    echo "======================================"
+    echo "Running: $f"
+    echo "======================================"
+    ./problem3 "$f"
+done
+```
