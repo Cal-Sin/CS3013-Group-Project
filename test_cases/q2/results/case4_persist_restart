@@ -1,0 +1,30 @@
+Mini File System Simulator
+Commands:
+  format
+  create <path>
+  write <path> "<content>"
+  append <path> "<content>"
+  read <path>
+  delete <path>
+  mkdir <path>
+  rmdir <path>
+  cd <path>
+  pwd
+  ls
+  stat <path>
+  df
+  exit
+minifs> courses DIR
+minifs> minifs> /courses/os
+minifs> Operating Systems
+minifs> Name: report.txt
+Type: FILE
+Size: 17 bytes
+Data blocks: 1
+minifs> minifs> Operating Systems project
+minifs> Total blocks: 4096
+Used blocks: 90
+Free blocks: 4006
+Metadata-reserved blocks: 89
+Block size: 256 bytes
+minifs> 

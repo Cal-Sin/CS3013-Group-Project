@@ -1,0 +1,155 @@
+Mini File System Simulator
+Commands:
+  format
+  create <path>
+  write <path> "<content>"
+  append <path> "<content>"
+  read <path>
+  delete <path>
+  mkdir <path>
+  rmdir <path>
+  cd <path>
+  pwd
+  ls
+  stat <path>
+  df
+  exit
+minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> Metadata table is full.
+minifs> f000.txt FILE 0 bytes
+f001.txt FILE 0 bytes
+f002.txt FILE 0 bytes
+f003.txt FILE 0 bytes
+f004.txt FILE 0 bytes
+f005.txt FILE 0 bytes
+f006.txt FILE 0 bytes
+f007.txt FILE 0 bytes
+f008.txt FILE 0 bytes
+f009.txt FILE 0 bytes
+f010.txt FILE 0 bytes
+f011.txt FILE 0 bytes
+f012.txt FILE 0 bytes
+f013.txt FILE 0 bytes
+f014.txt FILE 0 bytes
+f015.txt FILE 0 bytes
+f016.txt FILE 0 bytes
+f017.txt FILE 0 bytes
+f018.txt FILE 0 bytes
+f019.txt FILE 0 bytes
+f020.txt FILE 0 bytes
+f021.txt FILE 0 bytes
+f022.txt FILE 0 bytes
+f023.txt FILE 0 bytes
+f024.txt FILE 0 bytes
+f025.txt FILE 0 bytes
+f026.txt FILE 0 bytes
+f027.txt FILE 0 bytes
+f028.txt FILE 0 bytes
+f029.txt FILE 0 bytes
+f030.txt FILE 0 bytes
+f031.txt FILE 0 bytes
+f032.txt FILE 0 bytes
+f033.txt FILE 0 bytes
+f034.txt FILE 0 bytes
+f035.txt FILE 0 bytes
+f036.txt FILE 0 bytes
+f037.txt FILE 0 bytes
+f038.txt FILE 0 bytes
+f039.txt FILE 0 bytes
+f040.txt FILE 0 bytes
+f041.txt FILE 0 bytes
+f042.txt FILE 0 bytes
+f043.txt FILE 0 bytes
+f044.txt FILE 0 bytes
+f045.txt FILE 0 bytes
+f046.txt FILE 0 bytes
+f047.txt FILE 0 bytes
+f048.txt FILE 0 bytes
+f049.txt FILE 0 bytes
+f050.txt FILE 0 bytes
+f051.txt FILE 0 bytes
+f052.txt FILE 0 bytes
+f053.txt FILE 0 bytes
+f054.txt FILE 0 bytes
+f055.txt FILE 0 bytes
+f056.txt FILE 0 bytes
+f057.txt FILE 0 bytes
+f058.txt FILE 0 bytes
+f059.txt FILE 0 bytes
+f060.txt FILE 0 bytes
+f061.txt FILE 0 bytes
+f062.txt FILE 0 bytes
+f063.txt FILE 0 bytes
+f064.txt FILE 0 bytes
+f065.txt FILE 0 bytes
+f066.txt FILE 0 bytes
+f067.txt FILE 0 bytes
+f068.txt FILE 0 bytes
+f069.txt FILE 0 bytes
+f070.txt FILE 0 bytes
+f071.txt FILE 0 bytes
+f072.txt FILE 0 bytes
+f073.txt FILE 0 bytes
+f074.txt FILE 0 bytes
+f075.txt FILE 0 bytes
+f076.txt FILE 0 bytes
+f077.txt FILE 0 bytes
+f078.txt FILE 0 bytes
+f079.txt FILE 0 bytes
+f080.txt FILE 0 bytes
+f081.txt FILE 0 bytes
+f082.txt FILE 0 bytes
+f083.txt FILE 0 bytes
+f084.txt FILE 0 bytes
+f085.txt FILE 0 bytes
+f086.txt FILE 0 bytes
+f087.txt FILE 0 bytes
+f088.txt FILE 0 bytes
+f089.txt FILE 0 bytes
+f090.txt FILE 0 bytes
+f091.txt FILE 0 bytes
+f092.txt FILE 0 bytes
+f093.txt FILE 0 bytes
+f094.txt FILE 0 bytes
+f095.txt FILE 0 bytes
+f096.txt FILE 0 bytes
+f097.txt FILE 0 bytes
+f098.txt FILE 0 bytes
+f099.txt FILE 0 bytes
+f100.txt FILE 0 bytes
+f101.txt FILE 0 bytes
+f102.txt FILE 0 bytes
+f103.txt FILE 0 bytes
+f104.txt FILE 0 bytes
+f105.txt FILE 0 bytes
+f106.txt FILE 0 bytes
+f107.txt FILE 0 bytes
+f108.txt FILE 0 bytes
+f109.txt FILE 0 bytes
+f110.txt FILE 0 bytes
+f111.txt FILE 0 bytes
+f112.txt FILE 0 bytes
+f113.txt FILE 0 bytes
+f114.txt FILE 0 bytes
+f115.txt FILE 0 bytes
+f116.txt FILE 0 bytes
+f117.txt FILE 0 bytes
+f118.txt FILE 0 bytes
+f119.txt FILE 0 bytes
+f120.txt FILE 0 bytes
+f121.txt FILE 0 bytes
+f122.txt FILE 0 bytes
+f123.txt FILE 0 bytes
+f124.txt FILE 0 bytes
+f125.txt FILE 0 bytes
+f126.txt FILE 0 bytes
+minifs> Name: f126.txt
+Type: FILE
+Size: 0 bytes
+Data blocks: 0
+minifs> Entry not found or invalid path.
+minifs> Total blocks: 4096
+Used blocks: 89
+Free blocks: 4007
+Metadata-reserved blocks: 89
+Block size: 256 bytes
+minifs> 

@@ -1,0 +1,40 @@
+Mini File System Simulator
+Commands:
+  format
+  create <path>
+  write <path> "<content>"
+  append <path> "<content>"
+  read <path>
+  delete <path>
+  mkdir <path>
+  rmdir <path>
+  cd <path>
+  pwd
+  ls
+  stat <path>
+  df
+  exit
+minifs> minifs> minifs> minifs> Operating Systems
+minifs> minifs> Operating Systems project
+minifs> Name: hello.txt
+Type: FILE
+Size: 25 bytes
+Data blocks: 1
+minifs> minifs> OS
+minifs> Name: hello.txt
+Type: FILE
+Size: 2 bytes
+Data blocks: 1
+minifs> Total blocks: 4096
+Used blocks: 90
+Free blocks: 4006
+Metadata-reserved blocks: 89
+Block size: 256 bytes
+minifs> minifs> minifs> minifs> Reused
+minifs> reused.txt FILE 6 bytes
+minifs> Total blocks: 4096
+Used blocks: 90
+Free blocks: 4006
+Metadata-reserved blocks: 89
+Block size: 256 bytes
+minifs> 

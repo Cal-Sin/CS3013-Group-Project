@@ -1,0 +1,22 @@
+format
+create a.txt
+write a.txt "AAAA"
+create b.txt
+write b.txt "BBBB"
+create c.txt
+write c.txt "CCCC"
+delete a.txt
+create d.txt
+write d.txt "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+stat d.txt
+df
+append d.txt "EEEEEE"
+stat d.txt
+df
+append d.txt "F"
+stat d.txt
+df
+read d.txt
+read b.txt
+read c.txt
+exit

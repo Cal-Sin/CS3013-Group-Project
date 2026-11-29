@@ -1,0 +1,47 @@
+Mini File System Simulator
+Commands:
+  format
+  create <path>
+  write <path> "<content>"
+  append <path> "<content>"
+  read <path>
+  delete <path>
+  mkdir <path>
+  rmdir <path>
+  cd <path>
+  pwd
+  ls
+  stat <path>
+  df
+  exit
+minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> minifs> Name: d.txt
+Type: FILE
+Size: 250 bytes
+Data blocks: 1
+minifs> Total blocks: 4096
+Used blocks: 92
+Free blocks: 4004
+Metadata-reserved blocks: 89
+Block size: 256 bytes
+minifs> minifs> Name: d.txt
+Type: FILE
+Size: 256 bytes
+Data blocks: 1
+minifs> Total blocks: 4096
+Used blocks: 92
+Free blocks: 4004
+Metadata-reserved blocks: 89
+Block size: 256 bytes
+minifs> minifs> Name: d.txt
+Type: FILE
+Size: 257 bytes
+Data blocks: 2
+minifs> Total blocks: 4096
+Used blocks: 93
+Free blocks: 4003
+Metadata-reserved blocks: 89
+Block size: 256 bytes
+minifs> DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDEEEEEEF
+minifs> BBBB
+minifs> CCCC
+minifs> 

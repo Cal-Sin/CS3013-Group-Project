@@ -1,0 +1,56 @@
+Mini File System Simulator
+Commands:
+  format
+  create <path>
+  write <path> "<content>"
+  append <path> "<content>"
+  read <path>
+  delete <path>
+  mkdir <path>
+  rmdir <path>
+  cd <path>
+  pwd
+  ls
+  stat <path>
+  df
+  exit
+minifs> minifs> minifs> minifs> minifs> minifs> Name: filler.txt
+Type: FILE
+Size: 1025280 bytes
+Data blocks: 4005
+minifs> Name: kept.txt
+Type: FILE
+Size: 8 bytes
+Data blocks: 1
+minifs> Total blocks: 4096
+Used blocks: 4095
+Free blocks: 1
+Metadata-reserved blocks: 89
+Block size: 256 bytes
+minifs> Not enough disk space.
+minifs> original
+minifs> Name: kept.txt
+Type: FILE
+Size: 8 bytes
+Data blocks: 1
+minifs> Total blocks: 4096
+Used blocks: 4095
+Free blocks: 1
+Metadata-reserved blocks: 89
+Block size: 256 bytes
+minifs> minifs> minifs> Total blocks: 4096
+Used blocks: 4096
+Free blocks: 0
+Metadata-reserved blocks: 89
+Block size: 256 bytes
+minifs> Not enough disk space.
+minifs> Name: last.txt
+Type: FILE
+Size: 256 bytes
+Data blocks: 1
+minifs> Total blocks: 4096
+Used blocks: 4096
+Free blocks: 0
+Metadata-reserved blocks: 89
+Block size: 256 bytes
+minifs> 

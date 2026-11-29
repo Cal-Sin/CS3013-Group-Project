@@ -1,0 +1,38 @@
+Mini File System Simulator
+Commands:
+  format
+  create <path>
+  write <path> "<content>"
+  append <path> "<content>"
+  read <path>
+  delete <path>
+  mkdir <path>
+  rmdir <path>
+  cd <path>
+  pwd
+  ls
+  stat <path>
+  df
+  exit
+minifs> minifs> minifs> minifs> minifs> minifs> unchanged
+minifs> Already exists.
+minifs> File not found or invalid path.
+minifs> Invalid path or file system formatting.
+minifs> Invalid path or file system formatting.
+minifs> Directory not empty.
+minifs> Cannot remove root directory.
+minifs> Invalid path or file system formatting.
+minifs> Usage: write <path> "<content>"
+minifs> unchanged
+minifs> Name: kept.txt
+Type: FILE
+Size: 9 bytes
+Data blocks: 1
+minifs> kept.txt FILE 9 bytes
+folder DIR
+minifs> Total blocks: 4096
+Used blocks: 90
+Free blocks: 4006
+Metadata-reserved blocks: 89
+Block size: 256 bytes
+minifs> 

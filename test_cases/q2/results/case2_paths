@@ -1,0 +1,31 @@
+Mini File System Simulator
+Commands:
+  format
+  create <path>
+  write <path> "<content>"
+  append <path> "<content>"
+  read <path>
+  delete <path>
+  mkdir <path>
+  rmdir <path>
+  cd <path>
+  pwd
+  ls
+  stat <path>
+  df
+  exit
+minifs> minifs> minifs> minifs> minifs> minifs> /courses/os/labs
+minifs> minifs> minifs> Path example
+minifs> Path example
+minifs> minifs> /courses/os
+minifs> Path example
+minifs> minifs> Path example
+minifs> report.txt FILE 12 bytes
+minifs> Name: labs
+Type: DIR
+Direct children: 1
+minifs> minifs> Name: report.txt
+Type: FILE
+Size: 12 bytes
+Data blocks: 1
+minifs> minifs> minifs> minifs> minifs> minifs> 
